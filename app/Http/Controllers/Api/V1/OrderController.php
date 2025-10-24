@@ -101,7 +101,7 @@ class OrderController extends Controller
         $paginator = $query->paginate($request['limit'], ['*'], 'page', $request['offset']);
 
         $orders = array_map(function ($data) {
-            return $data['details'][0];
+            return $data;
         }, $paginator->items());
         $data = [
             'total_size' => $paginator->total(),
@@ -639,7 +639,6 @@ class OrderController extends Controller
         //new
         $validator = Validator::make($request->all(), [
             'cart_ids' => 'required | array',
-            'order_amount' => 'required|numeric',
             'address_id' => 'required'
         ]);
 
@@ -656,26 +655,38 @@ class OrderController extends Controller
                     return response()->json(['errors' => "No cart"], 403);
                 }
                 $temp_detail[] = $cart;
-                $cart->delete();
+                // $cart->delete();
             }
         }
 
-        $lastId = Order::max('id') ?? 99999;
-        $order = new Order();
-        $order->id = $lastId + 1;
-        $order->user_id = $request->user()->id;
-        $order->order_amount = $request->order_amount;
-        $order->payment_status = $request->payment_status ?? 'unpaid';
-        $order->order_status = 'pending';
-        $order->delivery_address_id = $request->address_id;
-        $order->save();
+        $groupCarts = collect($temp_detail)->groupBy('store_id');
 
-        $orderDetails = new OrderDetail();
-        $orderDetails->order_id = $order->id;
-        $orderDetails->item_details= json_encode($temp_detail);
-        $orderDetails->price = $request->order_amount;
-        $orderDetails->save();
-        return response()->json($order, 200);
+        foreach($groupCarts as $store_id => $cart_group) {
+            $lastId = Order::max('id') ?? 99999;
+            $order = new Order();
+            $order->id = $lastId + 1;
+            $order->user_id = $request->user()->id;
+            $order->store_id = $store_id;
+            $order->order_amount = $request->order_amount;
+            $order->payment_status = $request->payment_status ?? 'unpaid';
+            $order->order_status = 'pending';
+            $order->delivery_address_id = $request->address_id;
+
+            $item_detail = [];
+            $amount = 0;
+            foreach($cart_group as $cart) {
+                $item_detail[] = $cart;
+                $amount += $cart->price * $cart->quantity;
+            }
+            $order->order_amount = $amount;
+            $order->save();
+            $orderDetails = new OrderDetail();
+            $orderDetails->order_id = $order->id;
+            $orderDetails->item_details= json_encode($item_detail);
+            $orderDetails->price = $request->order_amount;
+            $orderDetails->save();
+        }
+        return response()->json(['message' => "Order placed successfully"], 200);
     }
     public function prescription_place_order(Request $request)
     {

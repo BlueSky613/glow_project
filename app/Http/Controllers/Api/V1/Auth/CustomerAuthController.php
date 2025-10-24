@@ -827,6 +827,7 @@ class CustomerAuthController extends Controller
             }
 
             return response()->json([
+                'user_id' => $user->id,
                 'token' => $token, 
                 'is_phone_verified' => 1, 
                 'is_email_verified' => 1, 

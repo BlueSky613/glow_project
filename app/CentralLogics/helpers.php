@@ -308,7 +308,7 @@ class Helpers
                 'name' => $item->title ?? $item->name,
                 'variation' => $item->variations ?? [],
                 'rating_count' => $item->rating_count ?? 0,
-                'rating' => $item->rating ?? 0,
+                'rating' => $item->avg_rating ?? 0,
                 'order_count' => $item->order_count ?? 0,
                 'image' => $item->images[0] ?? "",
                 'video' => $item->video[0] ?? "",
@@ -330,7 +330,7 @@ class Helpers
                 'name' => $item->title ?? $item->name,
                 'variation' => $item->variations ?? [],
                 'rating_count' => $item->rating_count ?? 0,
-                'rating' => $item->rating ?? 0,
+                'rating' => $item->avg_rating ?? 0,
                 'order_count' => $item->order_count ?? 0
             ];
         })->toArray();

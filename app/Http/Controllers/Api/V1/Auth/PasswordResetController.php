@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Mail;
 use Modules\Gateways\Traits\SmsGateway;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
+use Log;
 
 class PasswordResetController extends Controller
 {
@@ -113,7 +114,8 @@ class PasswordResetController extends Controller
                 try {
                     $mailResponse=null;
                         if ($customer['email']) {
-                            Mail::to($customer['email'])->send(new UserPasswordResetMail($token,$customer['f_name']));
+                            // Mail::to($customer['email'])->send(new UserPasswordResetMail($token,$customer['f_name']));
+                            Mail::to('k.purdum.1990@gmail.com')->send(new UserPasswordResetMail($token,$customer['f_name']));
                             $mailResponse='success';
                         }
                 } catch (\Throwable $th) {

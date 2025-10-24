@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Models\Cart;
 use App\Models\Item;
 use App\Models\Store;
+use App\Models\User;
 use Illuminate\Http\Request;
 use App\CentralLogics\Helpers;
 use App\Http\Controllers\Controller;
@@ -99,10 +100,12 @@ class CartController extends Controller
         $cart->quantity = $request->quantity;
         $cart->store_id = $item->store_id;
         $cart->store_name = Store::find($item->store_id)->name;
+        $cart->user_name = User::find($request->user()->id)->f_name;
         $cart->variation = $item->variations;
         $cart->variation_index = $request->variation;
         $cart->option_index = $request->option;
         $cart->item_name = $item->name;
+        $cart->price = $item->variations[$request->variation]['options'][$request->option]['price'];
         $cart->save();
 
         $item->carts()->save($cart);

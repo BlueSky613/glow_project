@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Vendor\VendorController;
 use App\WebSockets\Handler\DMLocationSocketHandler;
 use Illuminate\Support\Facades\Route;
 use BeyondCode\LaravelWebSockets\Facades\WebSocketsRouter;
@@ -149,10 +150,10 @@ Route::group(['namespace' => 'Api\V1', 'middleware' => 'localization'], function
 
     Route::group(['prefix' => 'vendor', 'namespace' => 'Vendor', 'middleware' => ['vendor.api', 'actch:vendor_app']], function () {
         Route::get('notifications', 'VendorController@get_notifications');
-        Route::get('profile', 'VendorController@get_profile');
+        Route::get('profile', 'VendorController@get_profile')->middleware('auth:api');
         Route::post('update-active-status', 'VendorController@active_status');
         Route::get('earning-info', 'VendorController@get_earning_data');
-        Route::put('update-profile', 'VendorController@update_profile');
+        Route::put('update-profile', 'VendorController@update_profile')->middleware('auth:api');
         Route::put('update-announcment', 'VendorController@update_announcment');
         Route::get('current-orders', 'VendorController@get_current_orders');
         Route::get('completed-orders', 'VendorController@get_completed_orders');
@@ -166,11 +167,14 @@ Route::group(['namespace' => 'Api\V1', 'middleware' => 'localization'], function
         Route::get('get-basic-campaigns', 'VendorController@get_basic_campaigns');
         Route::put('campaign-leave', 'VendorController@remove_store');
         Route::put('campaign-join', 'VendorController@addstore');
+
+        Route::get('get-performance', 'VendorController@get_performance')->middleware('auth:api');
+
         Route::get('get-withdraw-list', 'VendorController@withdraw_list');
         Route::get('get-items-list', 'VendorController@get_items');
         Route::put('update-bank-info', 'VendorController@update_bank_info');
         Route::post('request-withdraw', 'VendorController@request_withdraw');
-
+        Route::get('my-store/{id}', 'Vendorcontroller@my_store');
         Route::put('send-order-otp', 'VendorController@send_order_otp');
 
         Route::post('make-collected-cash-payment', 'VendorController@make_payment')->name('make_payment');

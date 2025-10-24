@@ -9,10 +9,12 @@ use App\Models\DataSetting;
 use App\Models\PriorityList;
 
 use App\Models\StoreSchedule;
+use App\Models\Order;
 use App\Models\BusinessSetting;
 use App\Models\OrderTransaction;
 use Hamcrest\Type\IsNumeric;
 use Illuminate\Support\Facades\DB;
+use Carbon\Carbon;
 
 class StoreLogic
 {
@@ -509,6 +511,37 @@ class StoreLogic
         $rating = ($ratings[0]*5+$ratings[1]*4+$ratings[2]*3+$ratings[3]*2+$ratings[4])/($total_submit?$total_submit:1);
         $positive_rating = $total_submit>0?(($positive_submit*100)/$total_submit):0;
         return ['rating'=>round($rating,2), 'total'=>$total_submit, 'positive_rating'=>$positive_rating];
+    }
+
+    public static function get_performance($period, $status, $store_id) {
+        if($period == "real-time") {
+            $orders = Order::whereDate('created_at', Carbon::today())->where('order_status', $status)->where('store_id', $store_id)->get();
+        }
+        if($period == "yesterday") {
+            $orders = Order::whereDate('created_at', Carbon::yesterday())->where('order_status', $status)->where('store_id', $store_id)->get();
+        }
+
+        if($period == "last-7days") {
+            $orders = Order::whereDate('created_at', '>=', Carbon::now()->subDays(6))->where('order_status', $status)->where('store_id', $store_id)->get();
+        }
+        if($period == "last-30days") {
+            $orders = Order::whereDate('created_at', '>=', Carbon::now()->subDays(29))->where('order_status', $status)->where('store_id', $store_id)->get();
+        }
+        $buyers = $orders->pluck('user_id')->unique()->count() ?? 0;
+        $order_count = $orders->count() ?? 0;
+        $sales = $orders->sum('order_amount') ?? 0;
+        $sales_per_order = $order_count != 0 ? $sales/$order_count : 0;
+        $sales_per_buyer = $buyers != 0 ? $sales/$buyers : 0;
+        $order_conversion_rate = $order_count != 0 ? ($buyers/$order_count) * 100 : 0;
+        return [
+            'buyers' => $buyers,
+            'order_count' => $order_count,
+            'sales' => $sales,
+            'sales_per_order' => $sales_per_order,
+            'sales_per_buyer' => $sales_per_buyer,
+            'order_conversion_rate' => $order_conversion_rate,
+        ];
+
     }
 
     public static function update_store_rating($ratings, $product_rating)

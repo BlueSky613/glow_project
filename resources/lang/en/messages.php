@@ -8183,4 +8183,6 @@ Smartly or Earn. ',
   'already_following' => 'Already following',
   'The apt field is required.' => 'The apt field is required.',
   'The address id field is required.' => 'The address id field is required.',
+  'The update field is required.' => 'The update field is required.',
+  'The order id field is required.' => 'The order id field is required.',
 );

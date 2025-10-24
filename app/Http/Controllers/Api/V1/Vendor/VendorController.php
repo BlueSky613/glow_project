@@ -6,6 +6,7 @@ use App\Models\Item;
 use App\Models\Admin;
 use App\Models\Order;
 use App\Models\Store;
+use App\Models\User;
 use App\Library\Payer;
 use App\Models\Coupon;
 use App\Models\Vendor;
@@ -42,143 +43,154 @@ use Modules\Rental\Emails\ProviderWithdrawRequestMail;
 
 class VendorController extends Controller
 {
-    public function get_profile(Request $request)
-    {
-        $vendor = $request['vendor'];
-        $min_amount_to_pay_store = BusinessSetting::where('key' , 'min_amount_to_pay_store')->first()->value ?? 0;
-        $store = Helpers::store_data_formatting($vendor->stores[0], false);
-        $discount=Helpers::get_store_discount($vendor->stores[0]);
-        unset($store['discount']);
-        $store['discount']=$discount;
-        $store['schedules']=$store->schedules()->get();
-        $store['module']=$store->module;
-        $vendor['order_count'] =$vendor->orders->where('order_type','!=','pos')->whereNotIn('order_status',['canceled','failed'])->count();
-        $vendor['todays_order_count'] =$vendor->todaysorders->where('order_type','!=','pos')->whereIn('order_status', ['refunded', 'delivered'])->count();
-        $vendor['this_week_order_count'] =$vendor->this_week_orders->where('order_type','!=','pos')->whereIn('order_status', ['refunded', 'delivered'])->count();
-        $vendor['this_month_order_count'] =$vendor->this_month_orders->where('order_type','!=','pos')->whereIn('order_status', ['refunded', 'delivered'])->count();
-        $vendor['member_since_days'] =$vendor->created_at->diffInDays();
-        $vendor['cash_in_hands'] =$vendor->wallet?(float)$vendor->wallet->collected_cash:0;
-        $vendor['balance'] =$vendor->wallet?(float)$vendor->wallet->balance:0;
-        $vendor['total_earning'] =$vendor->wallet?(float)$vendor->wallet->total_earning:0;
-        $vendor['todays_earning'] =(float)$vendor->todays_earning()->sum('store_amount');
-        $vendor['this_week_earning'] =(float)$vendor->this_week_earning()->sum('store_amount');
-        $vendor['this_month_earning'] =(float)$vendor->this_month_earning()->sum('store_amount');
+    // public function get_profile(Request $request)
+    // {
+    //     $vendor = $request['vendor'];
+    //     $min_amount_to_pay_store = BusinessSetting::where('key' , 'min_amount_to_pay_store')->first()->value ?? 0;
+    //     $store = Helpers::store_data_formatting($vendor->stores[0], false);
+    //     $discount=Helpers::get_store_discount($vendor->stores[0]);
+    //     unset($store['discount']);
+    //     $store['discount']=$discount;
+    //     $store['schedules']=$store->schedules()->get();
+    //     $store['module']=$store->module;
+    //     $vendor['order_count'] =$vendor->orders->where('order_type','!=','pos')->whereNotIn('order_status',['canceled','failed'])->count();
+    //     $vendor['todays_order_count'] =$vendor->todaysorders->where('order_type','!=','pos')->whereIn('order_status', ['refunded', 'delivered'])->count();
+    //     $vendor['this_week_order_count'] =$vendor->this_week_orders->where('order_type','!=','pos')->whereIn('order_status', ['refunded', 'delivered'])->count();
+    //     $vendor['this_month_order_count'] =$vendor->this_month_orders->where('order_type','!=','pos')->whereIn('order_status', ['refunded', 'delivered'])->count();
+    //     $vendor['member_since_days'] =$vendor->created_at->diffInDays();
+    //     $vendor['cash_in_hands'] =$vendor->wallet?(float)$vendor->wallet->collected_cash:0;
+    //     $vendor['balance'] =$vendor->wallet?(float)$vendor->wallet->balance:0;
+    //     $vendor['total_earning'] =$vendor->wallet?(float)$vendor->wallet->total_earning:0;
+    //     $vendor['todays_earning'] =(float)$vendor->todays_earning()->sum('store_amount');
+    //     $vendor['this_week_earning'] =(float)$vendor->this_week_earning()->sum('store_amount');
+    //     $vendor['this_month_earning'] =(float)$vendor->this_month_earning()->sum('store_amount');
 
-            if($vendor['balance']  < 0){
-                $vendor['balance']  = 0 ;
-            }
+    //         if($vendor['balance']  < 0){
+    //             $vendor['balance']  = 0 ;
+    //         }
 
-        $vendor['Payable_Balance'] =(float) ($vendor?->wallet?->balance  < 0 ? abs($vendor?->wallet?->balance): 0 );
+    //     $vendor['Payable_Balance'] =(float) ($vendor?->wallet?->balance  < 0 ? abs($vendor?->wallet?->balance): 0 );
 
-        $wallet_earning =  round($vendor?->wallet?->total_earning -($vendor?->wallet?->total_withdrawn + $vendor?->wallet?->pending_withdraw) , 8);
-        $vendor['withdraw_able_balance'] =(float) $wallet_earning ;
+    //     $wallet_earning =  round($vendor?->wallet?->total_earning -($vendor?->wallet?->total_withdrawn + $vendor?->wallet?->pending_withdraw) , 8);
+    //     $vendor['withdraw_able_balance'] =(float) $wallet_earning ;
 
-        if(($vendor?->wallet?->balance > 0 && $vendor?->wallet?->collected_cash > 0 ) || ($vendor?->wallet?->collected_cash != 0 && $wallet_earning !=  0)){
-            $vendor['adjust_able'] = true;
-        }
-        elseif($vendor?->wallet?->balance ==  $wallet_earning  ){
-            $vendor['adjust_able'] = false;
-        }
-        else{
-            $vendor['adjust_able'] = false;
-        }
+    //     if(($vendor?->wallet?->balance > 0 && $vendor?->wallet?->collected_cash > 0 ) || ($vendor?->wallet?->collected_cash != 0 && $wallet_earning !=  0)){
+    //         $vendor['adjust_able'] = true;
+    //     }
+    //     elseif($vendor?->wallet?->balance ==  $wallet_earning  ){
+    //         $vendor['adjust_able'] = false;
+    //     }
+    //     else{
+    //         $vendor['adjust_able'] = false;
+    //     }
 
-        $vendor['show_pay_now_button'] = false;
-        $digital_payment = Helpers::get_business_settings('digital_payment');
+    //     $vendor['show_pay_now_button'] = false;
+    //     $digital_payment = Helpers::get_business_settings('digital_payment');
 
-        if ($min_amount_to_pay_store <= $vendor?->wallet?->collected_cash && $digital_payment['status'] == 1 &&  $vendor?->wallet?->collected_cash  >  $vendor?->wallet?->balance ){
-            $vendor['show_pay_now_button'] = true;
-        }
+    //     if ($min_amount_to_pay_store <= $vendor?->wallet?->collected_cash && $digital_payment['status'] == 1 &&  $vendor?->wallet?->collected_cash  >  $vendor?->wallet?->balance ){
+    //         $vendor['show_pay_now_button'] = true;
+    //     }
 
-        $vendor['pending_withdraw'] =(float)$vendor?->wallet?->pending_withdraw ?? 0;
-        $vendor['total_withdrawn'] = (float)$vendor?->wallet?->total_withdrawn ?? 0;
+    //     $vendor['pending_withdraw'] =(float)$vendor?->wallet?->pending_withdraw ?? 0;
+    //     $vendor['total_withdrawn'] = (float)$vendor?->wallet?->total_withdrawn ?? 0;
 
-        if($vendor['balance'] > 0 ){
-            $vendor['dynamic_balance'] =  (float) abs($wallet_earning);
-                if($vendor?->wallet?->balance ==  $wallet_earning){
-                    $vendor['dynamic_balance_type']  = translate('messages.Withdrawable_Balance') ;
-                } else{
-                    $vendor['dynamic_balance_type']  = translate('messages.Balance').' '.(translate('Unadjusted')) ;
-                }
+    //     if($vendor['balance'] > 0 ){
+    //         $vendor['dynamic_balance'] =  (float) abs($wallet_earning);
+    //             if($vendor?->wallet?->balance ==  $wallet_earning){
+    //                 $vendor['dynamic_balance_type']  = translate('messages.Withdrawable_Balance') ;
+    //             } else{
+    //                 $vendor['dynamic_balance_type']  = translate('messages.Balance').' '.(translate('Unadjusted')) ;
+    //             }
 
-        } else{
-            $vendor['dynamic_balance']   =  (float) abs($vendor?->wallet?->collected_cash) ?? 0;
-            $vendor['dynamic_balance_type']  = translate('messages.Payable_Balance') ;
-        }
+    //     } else{
+    //         $vendor['dynamic_balance']   =  (float) abs($vendor?->wallet?->collected_cash) ?? 0;
+    //         $vendor['dynamic_balance_type']  = translate('messages.Payable_Balance') ;
+    //     }
 
-        $Payable_Balance = $vendor?->wallet?->collected_cash  > 0 ? 1: 0;
+    //     $Payable_Balance = $vendor?->wallet?->collected_cash  > 0 ? 1: 0;
 
-        $cash_in_hand_overflow=  BusinessSetting::where('key' ,'cash_in_hand_overflow_store')->first()?->value;
-        $cash_in_hand_overflow_store_amount =  BusinessSetting::where('key' ,'cash_in_hand_overflow_store_amount')->first()?->value;
-        $val=  $cash_in_hand_overflow_store_amount - (($cash_in_hand_overflow_store_amount * 10)/100);
+    //     $cash_in_hand_overflow=  BusinessSetting::where('key' ,'cash_in_hand_overflow_store')->first()?->value;
+    //     $cash_in_hand_overflow_store_amount =  BusinessSetting::where('key' ,'cash_in_hand_overflow_store_amount')->first()?->value;
+    //     $val=  $cash_in_hand_overflow_store_amount - (($cash_in_hand_overflow_store_amount * 10)/100);
 
-        $vendor['over_flow_warning'] = false;
-        if($Payable_Balance == 1 &&  $cash_in_hand_overflow &&  $vendor?->wallet?->balance < 0 &&  $val <=  abs($vendor?->wallet?->collected_cash)  ){
+    //     $vendor['over_flow_warning'] = false;
+    //     if($Payable_Balance == 1 &&  $cash_in_hand_overflow &&  $vendor?->wallet?->balance < 0 &&  $val <=  abs($vendor?->wallet?->collected_cash)  ){
 
-            $vendor['over_flow_warning'] = true;
-        }
+    //         $vendor['over_flow_warning'] = true;
+    //     }
 
-        $vendor['over_flow_block_warning'] = false;
-        if ($Payable_Balance == 1 &&  $cash_in_hand_overflow &&  $vendor?->wallet?->balance < 0 &&  $cash_in_hand_overflow_store_amount < abs($vendor?->wallet?->collected_cash)){
-            $vendor['over_flow_block_warning'] = true;
-        }
-
-
-
-        $vendor["stores"] = $store;
-        $st = Store::withoutGlobalScope('translate')->findOrFail($store['id']);
-        $vendor["translations"] = $st->translations;
-        if ($request['vendor_employee']) {
-            $vendor_employee = $request['vendor_employee'];
-            $role = $vendor_employee->role ? json_decode($vendor_employee->role->modules):[];
-            $vendor["roles"] = $role;
-            $vendor["employee_info"] = json_decode($request['vendor_employee']);
-        }
-        unset($vendor['orders']);
-        unset($vendor['rating']);
-        unset($vendor['todaysorders']);
-        unset($vendor['this_week_orders']);
-        unset($vendor['wallet']);
-        unset($vendor['todaysorders']);
-        unset($vendor['this_week_orders']);
-        unset($vendor['this_month_orders']);
-
-        $vendor['subscription_transactions']= (boolean) SubscriptionTransaction::where('store_id',$store->id)->count() > 0? true : false;
-            if(isset($st?->store_sub_update_application)){
-                    $vendor['subscription'] =$st?->store_sub_update_application;
-
-                    if($vendor['subscription']->max_product== 'unlimited' ){
-                        $max_product_uploads= -1;
-                    }
-                    else{
-                        if($st?->module_type == 'rental'){
-                            $max_product_uploads = $vendor['subscription']->max_product - $st?->vehicles()->count() > 0?  $vendor['subscription']->max_product - $st?->vehicles()->count() : 0 ;
-                        } else{
-                            $max_product_uploads= $vendor['subscription']->max_product - $st?->items()->count() > 0?  $vendor['subscription']->max_product - $st?->items()->count() : 0 ;
-                        }
-                    }
-
-                    $pending_bill= SubscriptionBillingAndRefundHistory::where(['store_id'=>$store->id,
-                                        'transaction_type'=>'pending_bill', 'is_success' =>0])?->sum('amount') ?? 0;
-                    $vendor['subscription_other_data'] =  [
-                        'total_bill'=>  (float) $vendor['subscription']->package?->price * ($vendor['subscription']->total_package_renewed + 1),
-                        'max_product_uploads' => (int) $max_product_uploads,
-                        'pending_bill' => (float) $pending_bill,
-                    ];
-                }
+    //     $vendor['over_flow_block_warning'] = false;
+    //     if ($Payable_Balance == 1 &&  $cash_in_hand_overflow &&  $vendor?->wallet?->balance < 0 &&  $cash_in_hand_overflow_store_amount < abs($vendor?->wallet?->collected_cash)){
+    //         $vendor['over_flow_block_warning'] = true;
+    //     }
 
 
-                if( $st?->storeConfig?->minimum_stock_for_warning > 0){
-                    $items=  $st?->items()->where('stock' ,'<=' , $st?->storeConfig?->minimum_stock_for_warning );
-                } else{
-                    $items=  $st?->items()->where('stock',0 );
-                }
 
-                $out_of_stock_count=  $st?->module->module_type != 'food' ?  $items->orderby('stock')->latest()->count() : 0;
-                $vendor['out_of_stock_count'] = (int) $out_of_stock_count;
+    //     $vendor["stores"] = $store;
+    //     $st = Store::withoutGlobalScope('translate')->findOrFail($store['id']);
+    //     $vendor["translations"] = $st->translations;
+    //     if ($request['vendor_employee']) {
+    //         $vendor_employee = $request['vendor_employee'];
+    //         $role = $vendor_employee->role ? json_decode($vendor_employee->role->modules):[];
+    //         $vendor["roles"] = $role;
+    //         $vendor["employee_info"] = json_decode($request['vendor_employee']);
+    //     }
+    //     unset($vendor['orders']);
+    //     unset($vendor['rating']);
+    //     unset($vendor['todaysorders']);
+    //     unset($vendor['this_week_orders']);
+    //     unset($vendor['wallet']);
+    //     unset($vendor['todaysorders']);
+    //     unset($vendor['this_week_orders']);
+    //     unset($vendor['this_month_orders']);
+
+    //     $vendor['subscription_transactions']= (boolean) SubscriptionTransaction::where('store_id',$store->id)->count() > 0? true : false;
+    //         if(isset($st?->store_sub_update_application)){
+    //                 $vendor['subscription'] =$st?->store_sub_update_application;
+
+    //                 if($vendor['subscription']->max_product== 'unlimited' ){
+    //                     $max_product_uploads= -1;
+    //                 }
+    //                 else{
+    //                     if($st?->module_type == 'rental'){
+    //                         $max_product_uploads = $vendor['subscription']->max_product - $st?->vehicles()->count() > 0?  $vendor['subscription']->max_product - $st?->vehicles()->count() : 0 ;
+    //                     } else{
+    //                         $max_product_uploads= $vendor['subscription']->max_product - $st?->items()->count() > 0?  $vendor['subscription']->max_product - $st?->items()->count() : 0 ;
+    //                     }
+    //                 }
+
+    //                 $pending_bill= SubscriptionBillingAndRefundHistory::where(['store_id'=>$store->id,
+    //                                     'transaction_type'=>'pending_bill', 'is_success' =>0])?->sum('amount') ?? 0;
+    //                 $vendor['subscription_other_data'] =  [
+    //                     'total_bill'=>  (float) $vendor['subscription']->package?->price * ($vendor['subscription']->total_package_renewed + 1),
+    //                     'max_product_uploads' => (int) $max_product_uploads,
+    //                     'pending_bill' => (float) $pending_bill,
+    //                 ];
+    //             }
 
 
-        return response()->json($vendor, 200);
+    //             if( $st?->storeConfig?->minimum_stock_for_warning > 0){
+    //                 $items=  $st?->items()->where('stock' ,'<=' , $st?->storeConfig?->minimum_stock_for_warning );
+    //             } else{
+    //                 $items=  $st?->items()->where('stock',0 );
+    //             }
+
+    //             $out_of_stock_count=  $st?->module->module_type != 'food' ?  $items->orderby('stock')->latest()->count() : 0;
+    //             $vendor['out_of_stock_count'] = (int) $out_of_stock_count;
+
+
+    //     return response()->json($vendor, 200);
+    // }
+
+    
+    public function get_profile(Request $request) {
+        $vendor_id = $request->user()->id;
+        $store = Store::where('user_id',$vendor_id)->first();
+        return response([
+            'store_name' => $store->name,
+            'description' => $store->meta_description,
+            'store_logo' => $store->logo,
+        ],200);
     }
 
     public function active_status(Request $request)
@@ -196,47 +208,75 @@ class VendorController extends Controller
         return response()->json($data, 200);
     }
 
-    public function update_profile(Request $request)
-    {
-        $vendor = $request['vendor'];
+    // public function update_profile(Request $request)
+    // {
+    //     $vendor = $request['vendor'];
+    //     $validator = Validator::make($request->all(), [
+    //         'f_name' => 'required',
+    //         'l_name' => 'required',
+    //         'phone' => 'required|unique:vendors,phone,'.$vendor->id,
+    //         'password' => ['nullable', Password::min(8)->mixedCase()->letters()->numbers()->symbols()->uncompromised()],
+    //     ], [
+    //         'f_name.required' => translate('messages.first_name_is_required'),
+    //         'l_name.required' => translate('messages.Last name is required!'),
+    //     ]);
+
+    //     if ($validator->fails()) {
+    //         return response()->json(['errors' => Helpers::error_processor($validator)], 403);
+    //     }
+
+    //     $image = $request->file('image');
+
+    //     if ($request->has('image')) {
+    //         $imageName = Helpers::update('vendor/', $vendor->image, 'png', $request->file('image'));
+    //     } else {
+    //         $imageName = $vendor->image;
+    //     }
+
+    //     if ($request['password'] != null && strlen($request['password']) > 5) {
+    //         $pass = bcrypt($request['password']);
+    //     } else {
+    //         $pass = $vendor->password;
+    //     }
+    //     $vendor->f_name = $request->f_name;
+    //     $vendor->l_name = $request->l_name;
+    //     $vendor->phone = $request->phone;
+    //     $vendor->image = $imageName;
+    //     $vendor->password = $pass;
+    //     $vendor->updated_at = now();
+    //     $vendor->save();
+
+    //     return response()->json(['message' => translate('messages.profile_updated_successfully')], 200);
+    // }
+
+    
+    public function update_profile(Request $request) {
+        $vendor_id = $request->user()->id;
+        $store = Store::where('user_id',$vendor_id)->first();
+        $store->name = $request->store_name ?? $store->name;
+        $store->meta_description = $request->description ?? $store->meta_description;
+        $store->logo = $request->store_logo ?? $store->logo;
+        $store->save();
+        return response([
+            'store_name' => $store->name,
+            'description' => $store->meta_description,
+            'store_logo' => $store->logo,
+        ],200);
+    }
+
+    public function get_performance(Request $request) {
         $validator = Validator::make($request->all(), [
-            'f_name' => 'required',
-            'l_name' => 'required',
-            'phone' => 'required|unique:vendors,phone,'.$vendor->id,
-            'password' => ['nullable', Password::min(8)->mixedCase()->letters()->numbers()->symbols()->uncompromised()],
-        ], [
-            'f_name.required' => translate('messages.first_name_is_required'),
-            'l_name.required' => translate('messages.Last name is required!'),
+            'period' => 'required',
+            'status' => 'required',
         ]);
 
         if ($validator->fails()) {
             return response()->json(['errors' => Helpers::error_processor($validator)], 403);
         }
 
-        $image = $request->file('image');
-
-        if ($request->has('image')) {
-            $imageName = Helpers::update('vendor/', $vendor->image, 'png', $request->file('image'));
-        } else {
-            $imageName = $vendor->image;
-        }
-
-        if ($request['password'] != null && strlen($request['password']) > 5) {
-            $pass = bcrypt($request['password']);
-        } else {
-            $pass = $vendor->password;
-        }
-        $vendor->f_name = $request->f_name;
-        $vendor->l_name = $request->l_name;
-        $vendor->phone = $request->phone;
-        $vendor->image = $imageName;
-        $vendor->password = $pass;
-        $vendor->updated_at = now();
-        $vendor->save();
-
-        return response()->json(['message' => translate('messages.profile_updated_successfully')], 200);
+        $data = StoreLogic::get_performance($request['period'], $request['status'], $request->user()->id);
+        return response()->json($data, 200);
     }
-
     public function get_current_orders(Request $request)
     {
         $vendor = $request['vendor'];
@@ -494,6 +534,26 @@ class VendorController extends Controller
         return response()->json(['message' => 'Status updated'], 200);
     }
 
+    public function my_store($id) {
+        $user = User::find($id);
+        $store = Store::where('user_id', $id)->first();
+        $following_count = $user->follows()->count();
+        $followers_count = $store->followers()->count();
+        $confirmed_count = Order::where('store_id', $store->id)->where('order_status', 'confirmed')->count();
+        $canceled_count = Order::where('store_id', $store->id)->where('order_status', 'canceled')->count();
+        $completed_count = Order::where('store_id', $store->id)->where('order_status', 'sent')->count();
+        return response([
+            'store_id' => $store->id,
+            'store_name' => $store->name,
+            'store_logo' => $store->logo,
+            'following_count' => $following_count,
+            'followers_count' => $followers_count,
+            'confirmed_count' => $confirmed_count,
+            'canceled_count' => $canceled_count,
+            'completed_count' => $completed_count,
+        ], 200);
+    }
+
     public function get_order_details(Request $request)
     {
         $validator = Validator::make($request->all(), [
@@ -536,24 +596,53 @@ class VendorController extends Controller
 
     public function get_order(Request $request)
     {
+        // $validator = Validator::make($request->all(), [
+        //     'order_id' => 'required'
+        // ]);
+        // if ($validator->fails()) {
+        //     return response()->json(['errors' => Helpers::error_processor($validator)], 403);
+        // }
+        // $vendor = $request['vendor'];
+
+        // $order = Order::whereHas('store.vendor', function($query) use($vendor){
+        //     $query->where('id', $vendor->id);
+        // })
+        // ->with(['customer','details','delivery_man','payments'])
+        // ->where('id', $request['order_id'])
+        // ->first();
+        // if(!$order){
+        //     return response()->json(['errors'=>[['code'=>'order_id', 'message'=>trans('messages.order_data_not_found')]]],404);
+        // }
+        // return response()->json(Helpers::order_data_formatting($order),200);
         $validator = Validator::make($request->all(), [
-            'order_id' => 'required'
+            'store_id' => 'required',
+            'limit' => 'required',
+            'offset' => 'required',
+            'status' => 'required',
         ]);
+
         if ($validator->fails()) {
             return response()->json(['errors' => Helpers::error_processor($validator)], 403);
         }
-        $vendor = $request['vendor'];
 
-        $order = Order::whereHas('store.vendor', function($query) use($vendor){
-            $query->where('id', $vendor->id);
-        })
-        ->with(['customer','details','delivery_man','payments'])
-        ->where('id', $request['order_id'])
-        ->first();
-        if(!$order){
-            return response()->json(['errors'=>[['code'=>'order_id', 'message'=>trans('messages.order_data_not_found')]]],404);
+        $query = Order::with('details')->where('store_id', $request->query('store_id'))->Notpos()->latest();
+
+        if ($request['status'] !== 'all') {
+            $query->where('order_status', $request['status']);
         }
-        return response()->json(Helpers::order_data_formatting($order),200);
+
+        $paginator = $query->paginate($request['limit'], ['*'], 'page', $request['offset']);
+
+        $orders = array_map(function ($data) {
+            return $data;
+        }, $paginator->items());
+        $data = [
+            'total_size' => $paginator->total(),
+            'limit' => $request['limit'],
+            'offset' => $request['offset'],
+            'orders' => $orders
+        ];
+        return response()->json($data, 200);
     }
 
     public function get_all_orders(Request $request)
